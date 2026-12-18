@@ -151,14 +151,13 @@ pub fn parse_patch(text: Arc<str>) -> Result<Vec<Arc<FileDiff>>, String> {
             continue;
         }
 
-        if line.starts_with("diff --git ") {
+        if let Some(rest) = line.strip_prefix("diff --git ") {
             if let Some(b) = cur.take() {
                 finish(b, buf, &mut out);
             }
             let mut f = new_file(&text);
             // "a/<old> b/<new>": split at the LAST " b/" so paths with
             // spaces survive when old == new
-            let rest = &line["diff --git ".len()..];
             if let Some(i) = rest.rfind(" b/") {
                 f.old_path = strip_prefix_path(&rest[..i]).to_string();
                 f.path = rest[i + 3..].to_string();
