@@ -26,7 +26,7 @@ mod tests {
             let on_disk = std::fs::read_to_string(format!("{}/static/{n}", env!("CARGO_MANIFEST_DIR"))).unwrap();
             assert_eq!(get(n), Some(on_disk.as_str()), "{n}");
         }
-        assert!(get("diff-file.js").unwrap().contains("rocket(\"diff-file\""));
+        assert!(get("diff-file.js").unwrap().contains("customElements.define(\"diff-file\""));
         assert_eq!(get("nope.js"), None);
         assert_eq!(get("../Cargo.toml"), None);
     }
