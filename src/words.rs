@@ -71,11 +71,43 @@ pub fn partner(pairs: &[Pair], i: u32) -> Option<(u32, u32)> {
     }
 }
 
-/// The changed byte ranges of each line: (old's, new's), split at word
-/// boundaries and merged where they touch. Past `deadline` the diff comes
-/// back coarse: the whole line changed.
+/// A line cut into tokens: each run of letters, digits and underscores, each
+/// run of whitespace, and each other character on its own, as GitHub and
+/// delta cut it. `handle(` becomes `handle` and `(`, so adding `p.` in front
+/// marks only `p.`.
+fn tokens(line: &str) -> Vec<&str> {
+    let class = |c: char| {
+        if c.is_alphanumeric() || c == '_' {
+            0
+        } else if c.is_whitespace() {
+            1
+        } else {
+            2
+        }
+    };
+    let mut out = Vec::new();
+    let mut start = 0;
+    let mut prev: Option<u8> = None;
+    for (i, c) in line.char_indices() {
+        let k = class(c);
+        if i > start && (prev != Some(k) || k == 2) {
+            out.push(&line[start..i]);
+            start = i;
+        }
+        prev = Some(k);
+    }
+    if start < line.len() {
+        out.push(&line[start..]);
+    }
+    out
+}
+
+/// The changed byte ranges of each line: (old's, new's), split at word and
+/// punctuation boundaries and merged where they touch. Past `deadline` the
+/// diff comes back coarse: the whole line changed.
 pub fn word_ranges(old: &str, new: &str, deadline: Instant) -> (Vec<Range<usize>>, Vec<Range<usize>>) {
-    let diff = TextDiff::configure().algorithm(Algorithm::Myers).deadline(deadline).diff_words(old, new);
+    let (old_tokens, new_tokens) = (tokens(old), tokens(new));
+    let diff = TextDiff::configure().algorithm(Algorithm::Myers).deadline(deadline).diff_slices(&old_tokens, &new_tokens);
     let (mut o, mut n) = (Vec::new(), Vec::new());
     let (mut oi, mut ni) = (0, 0);
     let add = |v: &mut Vec<Range<usize>>, r: Range<usize>| match v.last_mut() {
@@ -240,12 +272,18 @@ mod tests {
 
     #[test]
     fn ranges_are_bytes_of_each_line() {
-        // a word is a run of non-space: "compute(1);" is one
+        // punctuation is its own token, so only the digit inside "compute(1);" changes
         let (o, n) = word_ranges("let x = compute(1);", "let yy = compute(2);", soon());
-        assert_eq!(o, [4..5, 8..19]);
-        assert_eq!(n, [4..6, 9..20]);
+        assert_eq!(o, [4..5, 16..17]);
+        assert_eq!(n, [4..6, 17..18]);
         let (o, n) = word_ranges("a b c", "a c", soon());
         assert_eq!((o, n), (vec![2..4], vec![]));
+    }
+
+    #[test]
+    fn a_prefix_before_punctuation_marks_only_the_prefix() {
+        let (o, n) = word_ranges("Ok(handle(&name, x))", "Ok(p.handle(&name, x))", soon());
+        assert_eq!((o, n), (vec![], vec![3..5]));
     }
 
     #[test]
@@ -281,9 +319,9 @@ mod tests {
         let (_, n) = word_ranges(old, new, soon());
         let marked = mark(&html, &n);
         assert_eq!(marked.matches("<span").count(), marked.matches("</span>").count(), "{marked}");
-        // the string is one word over three tokens: a mark in each
-        assert!(marked.contains("<span class=\"dw\">&lt;b&gt;</span>"), "{marked}");
-        assert_eq!(marked.matches("class=\"dw\"").count(), 3, "{marked}");
+        // only the letter inside the brackets changed
+        assert!(marked.contains("&lt;<span class=\"dw\">b</span>&gt;"), "{marked}");
+        assert_eq!(marked.matches("class=\"dw\"").count(), 1, "{marked}");
         // drop every tag and the text is the line's, escaped
         let mut text = String::new();
         let mut in_tag = false;

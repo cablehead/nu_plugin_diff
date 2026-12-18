@@ -311,8 +311,8 @@ mod tests {
             w.html[at..end].to_string()
         };
         let (del, add) = (row(2), row(3));
-        assert!(del.contains("<span class=\"dw\">&lt;x&gt;</span>"), "{del}");
-        assert!(add.contains("<span class=\"dw\">&lt;y&gt;</span>"), "{add}");
+        assert!(del.contains("&lt;<span class=\"dw\">x</span>&gt;"), "{del}");
+        assert!(add.contains("&lt;<span class=\"dw\">y</span>&gt;"), "{add}");
         assert!(del.contains("<span class=\"dw\">old_name</span>"), "{del}");
         assert!(!del.contains("dw\">&amp;"), "{del}");
         for r in [&del, &add] {
