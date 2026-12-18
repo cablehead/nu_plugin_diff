@@ -31,7 +31,7 @@ fn new_file(buf: &Arc<str>) -> FileDiff {
 }
 
 /// `@@ -o[,c] +n[,c] @@` -> (o, oc, n, nc)
-fn parse_hunk_header(line: &str) -> Option<(u32, u32, u32, u32)> {
+pub(crate) fn parse_hunk_header(line: &str) -> Option<(u32, u32, u32, u32)> {
     let rest = line.strip_prefix("@@ -")?;
     let end = rest.find(" @@")?;
     let (old, new) = rest[..end].split_once(" +")?;

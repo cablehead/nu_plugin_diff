@@ -20,6 +20,17 @@ $d | diff info                              # {files rows adds dels loaded ...}
 
 `diff open` reads a patch on a thread of its own and publishes each batch of files as it goes, so a page shows the first files while the rest load; `loaded` turns true when it is done. A handle names the diff (`--name`, `main` by default), and opening again under the name replaces what every handle to it sees. Rows are 20 px and each file has a 40 px header, so a position is a pixel.
 
+The same diff as plain data, with no HTML:
+
+```nu
+diff hunks $old $new                        # [{header old_start old_len new_start new_len rows}]
+{old_file: a.rs, new_file: b.rs} | diff hunks   # the same; a missing side is an added or deleted file
+open changes.patch | diff hunks             # one record per file: {path old_path status binary adds dels hunks}
+$d | diff hunks                             # the same, for a diff already open
+```
+
+A row is `{kind, old, new, text, changes}`, kind context, add or delete. A deleted line paired with the added line after it carries `changes`, its words as `{text, emphasized}`.
+
 Syntax colors come from [syntect](https://github.com/trishume/syntect), with the classes of http-nu's `.highlight`, so `.highlight theme` styles them. Colors are exact wherever you land: a jump into the middle of a file colors everything above it first, once.
 
 ## The components

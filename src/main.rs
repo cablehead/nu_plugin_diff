@@ -11,9 +11,11 @@
 
 mod doc;
 mod highlight;
+mod hunks;
 mod patch;
 mod render;
 mod sources;
+mod words;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex};
@@ -134,7 +136,15 @@ impl Plugin for DiffPlugin {
         env!("CARGO_PKG_VERSION").into()
     }
     fn commands(&self) -> Vec<Box<dyn PluginCommand<Plugin = Self>>> {
-        vec![Box::new(Open), Box::new(Get), Box::new(Files), Box::new(WindowCmd), Box::new(Changes), Box::new(Info)]
+        vec![
+            Box::new(Open),
+            Box::new(Get),
+            Box::new(Files),
+            Box::new(WindowCmd),
+            Box::new(Changes),
+            Box::new(Info),
+            Box::new(Hunks),
+        ]
     }
 }
 
@@ -506,6 +516,66 @@ impl PluginCommand for Changes {
         Ok(PipelineData::list_stream(ListStream::new(iter, s, engine.signals().clone()), None))
     }
 }
+
+struct Hunks;
+impl SimplePluginCommand for Hunks {
+    type Plugin = DiffPlugin;
+    fn name(&self) -> &str {
+        "diff hunks"
+    }
+    fn description(&self) -> &str {
+        "A diff as plain data: hunks of rows, with word-level changes on replaced lines. No HTML"
+    }
+    fn extra_description(&self) -> &str {
+        "Two texts, as arguments or as a record {old?, new?, old_file?, new_file?}, give a list of hunks. \
+         A missing old side is an added file, a missing new side a deleted one. A unified diff piped in \
+         as text, or a handle from `diff open`, gives one record per file: \
+         {path, old_path, status, binary, adds, dels, hunks}. \
+         A hunk is {header, old_start, old_len, new_start, new_len, rows}; a row is \
+         {kind, old, new, text, changes}, kind context, add or delete, a missing line number null. \
+         A deleted line paired with an added one gets `changes`, a list of {text, emphasized}; other \
+         rows get null. Lines are diffed with Myers under a 2 s deadline, word changes under another."
+    }
+    fn signature(&self) -> Signature {
+        Signature::build("diff hunks")
+            .optional("old", SyntaxShape::String, "old text")
+            .optional("new", SyntaxShape::String, "new text")
+            .named("context", SyntaxShape::Int, "lines of context around each change, for two texts (default: 3)", Some('c'))
+            .input_output_types(vec![
+                (Type::Nothing, Type::Any),
+                (Type::String, Type::Any),
+                (Type::record(), Type::Any),
+                (Type::Any, Type::Any),
+            ])
+            .category(cat())
+    }
+    fn run(&self, p: &DiffPlugin, _e: &EngineInterface, call: &EvaluatedCall, input: &Value) -> Result<Value, LabeledError> {
+        let s = call.head;
+        let context = call.get_flag::<i64>("context")?.unwrap_or(3).clamp(0, 1_000_000) as usize;
+        let deadline = || Instant::now() + Duration::from_secs(2);
+        let files_value = |files: &[Arc<doc::FileDiff>]| {
+            let deadline = deadline();
+            Value::list(files.iter().map(|f| hunks::file_value(f, deadline, s)).collect(), s)
+        };
+        let (old, new) = match (call.opt::<String>(0)?, call.opt::<String>(1)?) {
+            (Some(old), Some(new)) => (Some(old), Some(new)),
+            (Some(_), None) => return Err(LabeledError::new("give both old and new texts")),
+            _ => match input {
+                Value::Record { val, .. } => (read_side(val, "old", "old_file")?, read_side(val, "new", "new_file")?),
+                Value::String { val, .. } => {
+                    let files = patch::parse_patch(Arc::from(val.as_str())).map_err(LabeledError::new)?;
+                    return Ok(files_value(&files));
+                }
+                Value::Custom { .. } => return Ok(files_value(&p.resolve(input)?.1.doc.files)),
+                _ => return Err(LabeledError::new("give old and new texts, a record {old, new}, a diff's text or a handle")),
+            },
+        };
+        let f = sources::diff_file(&FileInput { path: String::new(), old_path: None, old, new, binary: false }, context)
+            .map_err(LabeledError::new)?;
+        Ok(hunks::to_value(&hunks::hunks(&f, deadline()), s))
+    }
+}
+
 
 fn main() {
     // the syntax set takes ~100ms to build: start it before the first window asks
