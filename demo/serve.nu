@@ -5,10 +5,11 @@
 #
 # /      the whole diff in one scroller; the list jumps within it
 # /one   one file at a time; the list picks the file
+#
+# The components and their stylesheet come from the plugin (`diff asset`),
+# so they always match the binary serving the rows.
 
 use http-nu/datastar *
-
-const STATIC = path self ../static
 
 let d = (diff open $env.DIFF)
 
@@ -56,13 +57,10 @@ def json-resp [] { to json -r | metadata set { merge {'http.response': {headers:
       } catch {|e| {error: $e.msg} | json-resp }
     }
     _ => {
-      if ($req.path | str starts-with "/static/") {
-        let rel = $req.path | str replace '/static/' '' | path split | where {|p| $p != ".." }
-        let f = ($STATIC | path join ...$rel)
-        if ($f | path exists) {
-          let ct = if ($f | str ends-with ".js") { "text/javascript" } else if ($f | str ends-with ".css") { "text/css" } else { "application/octet-stream" }
-          open --raw $f | metadata set { merge {'http.response': {headers: {content-type: $ct}}} }
-        } else { "not found" | metadata set { merge {'http.response': {status: 404}} } }
+      let name = $req.path | str replace '/static/' ''
+      if ($req.path | str starts-with "/static/") and $name in (diff assets) {
+        let ct = if ($name | str ends-with ".js") { "text/javascript" } else { "text/css" }
+        diff asset $name | metadata set { merge {'http.response': {headers: {content-type: $ct}}} }
       } else { "not found" | metadata set { merge {'http.response': {status: 404}} } }
     }
   }

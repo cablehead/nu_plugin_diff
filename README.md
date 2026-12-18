@@ -47,9 +47,16 @@ Two [Datastar Rocket](https://data-star.dev) components show a diff:
 
 `<diff-files>` shows the changed files as a tree, from `{src}/files`, with folders before files and counts on every folder. Picking a file gives it to the `<diff-file>` named by `for`, or jumps there when that one shows the whole diff.
 
+The components and their stylesheet are built into the plugin, so a server hands out the ones that match the binary it runs:
+
+```nu
+diff assets                                 # [diff-file.js diff-files.js diff.css]
+diff asset diff-file.js                     # one of them, as text, to serve
+```
+
 ## Demo
 
-[`demo/serve.nu`](demo/serve.nu) serves a diff at `/` (every file in one scroller) and `/one` (a file at a time):
+[`demo/serve.nu`](demo/serve.nu) serves a diff at `/` (every file in one scroller) and `/one` (a file at a time), and the components from `diff asset`:
 
 ```sh
 DIFF=changes.patch http-nu --datastar-rocket --plugin ./target/release/nu_plugin_diff 127.0.0.1:3021 demo/serve.nu

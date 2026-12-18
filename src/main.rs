@@ -9,6 +9,7 @@
 //! Every http-nu request shares this one process, so every page shares the
 //! one copy of the diff.
 
+mod assets;
 mod doc;
 mod highlight;
 mod hunks;
@@ -144,6 +145,8 @@ impl Plugin for DiffPlugin {
             Box::new(Changes),
             Box::new(Info),
             Box::new(Hunks),
+            Box::new(Assets),
+            Box::new(Asset),
         ]
     }
 }
@@ -576,6 +579,47 @@ impl SimplePluginCommand for Hunks {
     }
 }
 
+
+struct Assets;
+impl SimplePluginCommand for Assets {
+    type Plugin = DiffPlugin;
+    fn name(&self) -> &str {
+        "diff assets"
+    }
+    fn description(&self) -> &str {
+        "The files a page needs to show a diff, built into the plugin: <diff-file>, <diff-files> and their stylesheet"
+    }
+    fn signature(&self) -> Signature {
+        Signature::build("diff assets").input_output_type(Type::Nothing, Type::List(Box::new(Type::String))).category(cat())
+    }
+    fn run(&self, _p: &DiffPlugin, _e: &EngineInterface, call: &EvaluatedCall, _input: &Value) -> Result<Value, LabeledError> {
+        Ok(Value::list(assets::names().map(|n| Value::string(n, call.head)).collect(), call.head))
+    }
+}
+
+struct Asset;
+impl SimplePluginCommand for Asset {
+    type Plugin = DiffPlugin;
+    fn name(&self) -> &str {
+        "diff asset"
+    }
+    fn description(&self) -> &str {
+        "One of the files `diff assets` lists, as text, to serve to a page"
+    }
+    fn signature(&self) -> Signature {
+        Signature::build("diff asset")
+            .required("name", SyntaxShape::String, "the file, such as diff-file.js")
+            .input_output_type(Type::Nothing, Type::String)
+            .category(cat())
+    }
+    fn run(&self, _p: &DiffPlugin, _e: &EngineInterface, call: &EvaluatedCall, _input: &Value) -> Result<Value, LabeledError> {
+        let name: String = call.req(0)?;
+        match assets::get(&name) {
+            Some(body) => Ok(Value::string(body, call.head)),
+            None => Err(LabeledError::new(format!("no asset {name}; there are: {}", assets::names().collect::<Vec<_>>().join(", ")))),
+        }
+    }
+}
 
 fn main() {
     // the syntax set takes ~100ms to build: start it before the first window asks
