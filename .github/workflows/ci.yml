@@ -26,9 +26,9 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
-    # rust-toolchain.toml pins the toolchain; rustup installs it on first use
+    # rust-toolchain.toml pins the toolchain and its clippy
     - name: Install Rust
-      run: rustup show active-toolchain || rustup toolchain install
+      run: rustup toolchain install
 
     - name: Run checks
       run: ./scripts/check.sh
