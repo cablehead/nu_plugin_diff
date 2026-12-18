@@ -2,6 +2,8 @@
 
 nu_plugin_diff shows a diff in a web page without sending the diff to the browser. The diff stays on the server, in the plugin; the page asks for the rows it is showing and gets them as plain HTML, colored. A diff of a million rows scrolls like a small one, and the page holds only a few screens of it.
 
+See it on [bun PR 30412](https://largediff-go-brr.ndyg.cross.stream/), a million rows, served by this plugin.
+
 ## The plugin
 
 [http-nu](https://github.com/cablehead/http-nu) serves the page's requests by calling the plugin from [Nushell](https://www.nushell.sh/):
