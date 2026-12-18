@@ -6,6 +6,8 @@ diff-file, diff-files {
   --d-add: #18a46c; --d-del: #d52c36; --d-mod: #009fff; --d-ren: #c026d3;
   --d-add-bg: color-mix(in srgb, var(--d-add) 12%, transparent);
   --d-del-bg: color-mix(in srgb, var(--d-del) 12%, transparent);
+  --d-add-word: color-mix(in srgb, var(--d-add) 32%, transparent);
+  --d-del-word: color-mix(in srgb, var(--d-del) 32%, transparent);
   --d-hunk-bg: color-mix(in srgb, var(--d-mod) 8%, transparent);
   --d-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   color: var(--d-fg);
@@ -51,6 +53,10 @@ section.vfile.cut-top { border-top: none; }
 .row .code { white-space: pre; padding-right: 16px; background: transparent; color: inherit; }
 .row.add { background: var(--d-add-bg); } .row.add .sign { color: var(--d-add); }
 .row.del { background: var(--d-del-bg); } .row.del .sign { color: var(--d-del); }
+/* the words that changed within a replaced line: darker than the line's tint,
+   under the syntax colors (a .dw only ever holds text, inside its token) */
+.row.add .dw { background: var(--d-add-word); }
+.row.del .dw { background: var(--d-del-word); }
 .row.hunk-header { background: var(--d-hunk-bg); color: var(--d-dim); }
 .row.meta .code { color: var(--d-dim); font-style: italic; }
 .derr { padding: 12px; color: var(--d-del); font: 12px var(--d-mono); }

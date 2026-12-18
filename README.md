@@ -45,6 +45,8 @@ Two [Datastar Rocket](https://data-star.dev) components show a diff:
 
 `<diff-file>` shows one file, or with no `file` every file in one scroller. It asks `{src}/win` for the rows at its scroll position and listens for ticks on `{src}/live`. A browser can't make an element millions of pixels tall, so its scroll area is squeezed, after [nu_plugin_ghostty](https://github.com/cablehead/nu_plugin_ghostty)'s `<ghostty-term>`: the rows on screen scroll 1:1 and only the gaps above and below them are squeezed.
 
+Within a deleted line and the added line it pairs with, the words that changed are wrapped in `<span class="dw">`, inside the syntax spans, and `diff.css` darkens them over the line's tint. The pairing and the word diff are the ones `diff hunks` reports. Lines over 1000 bytes, pairs that share less than 40% of their text, and rows past a window's 20 ms of word diffs are drawn without marks.
+
 `<diff-files>` shows the changed files as a tree, from `{src}/files`, with folders before files and counts on every folder. Picking a file gives it to the `<diff-file>` named by `for`, or jumps there when that one shows the whole diff.
 
 The components and their stylesheet are built into the plugin, so a server hands out the ones that match the binary it runs:
