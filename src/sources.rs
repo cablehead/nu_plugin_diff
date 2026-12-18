@@ -96,6 +96,7 @@ pub fn diff_file(inp: &FileInput, context: usize) -> Result<FileDiff, String> {
         adds: 0,
         dels: 0,
         key,
+        paired: Default::default(),
     };
     if binary {
         f.extra.push("Binary file not shown".to_string());

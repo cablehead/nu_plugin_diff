@@ -4,9 +4,10 @@
 //! A `Doc` is an immutable snapshot. A new version of a live diff is a new
 //! `Doc` that shares every unchanged `FileDiff` with the previous one.
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::highlight::HlCache;
+use crate::words::{pairs, Pair};
 
 /// Fixed geometry: every display row is `ROW_H` px, every file is
 /// `HEAD` px of header + rows + `GAP` px of space. Pixel-to-row is arithmetic.
@@ -96,6 +97,8 @@ pub struct FileDiff {
     pub dels: u32,
     /// content key: a file with the same key in the previous snapshot is reused
     pub key: u64,
+    /// the replaced lines, found the first time a window asks
+    pub paired: OnceLock<Vec<Pair>>,
 }
 
 impl FileDiff {
@@ -108,6 +111,9 @@ impl FileDiff {
     }
     pub fn height(&self) -> u64 {
         HEAD + self.rows.len() as u64 * ROW_H + GAP
+    }
+    pub fn pairs(&self) -> &[Pair] {
+        self.paired.get_or_init(|| pairs(&self.rows))
     }
 }
 

@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use crate::doc::{Doc, RowKind, Slice, GAP, HEAD, ROW_H};
 use crate::highlight::{escape, line_html, prefetch_around, syntax_for};
+use crate::words::{mark, row_marks, WINDOW_BUDGET};
 
 const CLAMP: u64 = 4000;
 
@@ -65,6 +66,7 @@ pub fn head_html(f: &crate::doc::FileDiff) -> String {
 pub fn render_window(doc: &Doc, s: &Slice, file: Option<usize>) -> Window {
     let mut html = String::new();
     let mut nrows = 0u64;
+    let mut budget = WINDOW_BUDGET;
     for sec in &s.secs {
         let f = &doc.files[sec.f];
         let ft = doc.tops[sec.f];
@@ -92,8 +94,15 @@ pub fn render_window(doc: &Doc, s: &Slice, file: Option<usize>) -> Window {
                 let r = f.rows[i as usize];
                 let code = match r.kind {
                     RowKind::Hunk | RowKind::Meta => escape(&f.extra[r.line as usize]),
-                    RowKind::Del => line_html(&f.old, r.line, syntax),
-                    RowKind::Ctx | RowKind::Add => line_html(&f.new, r.line, syntax),
+                    RowKind::Ctx => line_html(&f.new, r.line, syntax),
+                    RowKind::Del | RowKind::Add => {
+                        let side = if r.kind == RowKind::Del { &f.old } else { &f.new };
+                        let code = line_html(side, r.line, syntax);
+                        match row_marks(f, i as u32, &mut budget) {
+                            Some(m) => mark(&code, &m),
+                            None => code,
+                        }
+                    }
                 };
                 let num = |n: u32| if n == 0 { String::new() } else { n.to_string() };
                 let _ = write!(
@@ -289,6 +298,38 @@ mod tests {
         assert!(h.contains("data-path=\"top.md\""));
         assert!(!h.contains("loading"));
         assert!(tree_html(&d, false).contains("dsum loading"));
+    }
+
+    #[test]
+    fn changed_words_are_marked_inside_the_highlighting() {
+        let p = "diff --git a/x.rs b/x.rs\n--- a/x.rs\n+++ b/x.rs\n@@ -1,3 +1,3 @@\n keep\n-let a = \"<x>\" && f(old_name);\n+let a = \"<y>\" && f(new_name);\n+let added = 1;\n";
+        let d = doc(p);
+        let w = render_window(&d, &d.slice(0, 900, 0), None);
+        let row = |i: usize| {
+            let at = w.html.find(&format!("id=\"r0-{i}\"")).unwrap();
+            let end = w.html[at..].find("<div id=").map(|e| at + e).unwrap_or(w.html.len());
+            w.html[at..end].to_string()
+        };
+        let (del, add) = (row(2), row(3));
+        assert!(del.contains("&lt;<span class=\"dw\">x</span>&gt;"), "{del}");
+        assert!(add.contains("&lt;<span class=\"dw\">y</span>&gt;"), "{add}");
+        assert!(del.contains("<span class=\"dw\">old_name</span>"), "{del}");
+        assert!(!del.contains("dw\">&amp;"), "{del}");
+        for r in [&del, &add] {
+            assert_eq!(r.matches("<span").count(), r.matches("</span>").count(), "{r}");
+        }
+        // the unpaired add and the context get none
+        assert!(!row(4).contains("dw"));
+        assert!(!row(1).contains("dw"));
+    }
+
+    #[test]
+    fn unlike_or_long_lines_are_not_marked() {
+        let long = "x".repeat(1200);
+        let p = format!("--- a/t.txt\n+++ b/t.txt\n@@ -1,2 +1,2 @@\n-alpha beta\n-{long} a\n+gamma delta\n+{long} b\n");
+        let d = doc(&p);
+        let w = render_window(&d, &d.slice(0, 900, 0), None);
+        assert!(!w.html.contains("dw"), "{}", w.html);
     }
 
     #[test]

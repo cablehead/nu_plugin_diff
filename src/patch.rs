@@ -27,11 +27,12 @@ fn new_file(buf: &Arc<str>) -> FileDiff {
         adds: 0,
         dels: 0,
         key: 0,
+        paired: Default::default(),
     }
 }
 
 /// `@@ -o[,c] +n[,c] @@` -> (o, oc, n, nc)
-fn parse_hunk_header(line: &str) -> Option<(u32, u32, u32, u32)> {
+pub(crate) fn parse_hunk_header(line: &str) -> Option<(u32, u32, u32, u32)> {
     let rest = line.strip_prefix("@@ -")?;
     let end = rest.find(" @@")?;
     let (old, new) = rest[..end].split_once(" +")?;
@@ -151,14 +152,13 @@ pub fn parse_patch(text: Arc<str>) -> Result<Vec<Arc<FileDiff>>, String> {
             continue;
         }
 
-        if line.starts_with("diff --git ") {
+        if let Some(rest) = line.strip_prefix("diff --git ") {
             if let Some(b) = cur.take() {
                 finish(b, buf, &mut out);
             }
             let mut f = new_file(&text);
             // "a/<old> b/<new>": split at the LAST " b/" so paths with
             // spaces survive when old == new
-            let rest = &line["diff --git ".len()..];
             if let Some(i) = rest.rfind(" b/") {
                 f.old_path = strip_prefix_path(&rest[..i]).to_string();
                 f.path = rest[i + 3..].to_string();
