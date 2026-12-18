@@ -16,6 +16,7 @@ $d | diff window 0 900 --file src/lib.rs    # the same within one file
 $d | diff window 0 900 --fp $fp             # {unchanged: true} if the page already has it
 $d | diff changes                           # a tick each time the diff changes
 $d | diff info                              # {files rows adds dels loaded ...}
+diff stats                                  # {pid handles named loading snapshots}
 ```
 
 `diff open` reads a patch on a thread of its own and publishes each batch of files as it goes, so a page shows the first files while the rest load; `loaded` turns true when it is done. A handle names the diff (`--name`, `main` by default), and opening again under the name replaces what every handle to it sees. Rows are 20 px and each file has a 40 px header, so a position is a pixel.

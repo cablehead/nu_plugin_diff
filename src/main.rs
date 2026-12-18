@@ -19,7 +19,8 @@ mod sources;
 mod words;
 
 use std::collections::HashMap;
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use nu_plugin::{serve_plugin, EngineInterface, EvaluatedCall, MsgPackSerializer, Plugin, PluginCommand, SimplePluginCommand};
@@ -46,6 +47,10 @@ impl CustomValue for DiffHandle {
     fn to_base_value(&self, span: Span) -> Result<Value, ShellError> {
         Ok(Value::record(record! { "diff" => Value::string(&self.name, span) }, span))
     }
+    /// so `diff stats` can count the handles Nushell still holds
+    fn notify_plugin_on_drop(&self) -> bool {
+        true
+    }
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
@@ -69,6 +74,8 @@ struct Live {
 struct Store {
     live: Mutex<HashMap<String, Live>>,
     changed: Condvar,
+    /// every snapshot published and not yet freed, for `diff stats`
+    held: Mutex<Vec<Weak<Doc>>>,
 }
 
 impl Store {
@@ -82,6 +89,7 @@ impl Store {
         let mut live = self.live.lock().unwrap();
         let (seq, load, version) = live.get(name).map(|l| (l.seq, l.load, l.doc.version)).unwrap_or((0, 0, 0));
         let doc = Arc::new(Doc::new(name.into(), version + 1, mode, vec![]));
+        self.hold(&doc);
         live.insert(name.into(), Live { doc, loaded: false, seq: seq + 1, load: load + 1 });
         self.changed.notify_all();
         load + 1
@@ -98,10 +106,23 @@ impl Store {
         let mut doc = doc;
         doc.version = l.doc.version + if loaded || l.loaded { 1 } else { 0 };
         l.doc = Arc::new(doc);
+        self.hold(&l.doc);
         l.loaded = loaded;
         l.seq += 1;
         self.changed.notify_all();
         true
+    }
+
+    fn hold(&self, doc: &Arc<Doc>) {
+        let mut held = self.held.lock().unwrap();
+        held.retain(|w| w.strong_count() > 0);
+        held.push(Arc::downgrade(doc));
+    }
+
+    /// Snapshots still in memory: the newest under each name, and any older
+    /// one a request or a stream still holds.
+    fn snapshots(&self) -> usize {
+        self.held.lock().unwrap().iter().filter(|w| w.strong_count() > 0).count()
     }
 
     /// Wait until the name's counter passes `seq`, or `timeout` goes by.
@@ -118,9 +139,23 @@ impl Store {
 #[derive(Default)]
 pub struct DiffPlugin {
     store: Arc<Store>,
+    /// handles given out and not yet dropped by Nushell
+    handles: AtomicUsize,
 }
 
 impl DiffPlugin {
+    fn handle(&self, name: &str, span: Span) -> Value {
+        self.handles.fetch_add(1, Ordering::Relaxed);
+        Value::custom(Box::new(DiffHandle { name: name.into() }), span)
+    }
+
+    /// Nushell dropped the last copy of a value this plugin gave out
+    fn dropped(&self, cv: &dyn CustomValue) {
+        if cv.as_any().downcast_ref::<DiffHandle>().is_some() {
+            self.handles.fetch_sub(1, Ordering::Relaxed);
+        }
+    }
+
     fn resolve(&self, input: &Value) -> Result<(String, Live), LabeledError> {
         let h = input
             .as_custom_value()
@@ -145,18 +180,19 @@ impl Plugin for DiffPlugin {
             Box::new(Changes),
             Box::new(Info),
             Box::new(Hunks),
+            Box::new(Stats),
             Box::new(Assets),
             Box::new(Asset),
         ]
+    }
+    fn custom_value_dropped(&self, _engine: &EngineInterface, cv: Box<dyn CustomValue>) -> Result<(), LabeledError> {
+        self.dropped(cv.as_ref());
+        Ok(())
     }
 }
 
 fn cat() -> Category {
     Category::Custom("diff".into())
-}
-
-fn handle(name: &str, span: Span) -> Value {
-    Value::custom(Box::new(DiffHandle { name: name.into() }), span)
 }
 
 fn read_text(path: &str) -> Result<String, LabeledError> {
@@ -262,7 +298,7 @@ impl SimplePluginCommand for Open {
             let mut doc = Doc::new(name.clone(), 0, "sources", files);
             doc.reused = reused;
             p.store.publish(load, doc, true);
-            return Ok(handle(&name, call.head));
+            return Ok(p.handle(&name, call.head));
         }
         let text = match call.opt::<String>(0)? {
             Some(path) => read_text(&path)?,
@@ -275,7 +311,7 @@ impl SimplePluginCommand for Open {
         let store = p.store.clone();
         let n = name.clone();
         std::thread::spawn(move || load_patch(store, n, load, text));
-        Ok(handle(&name, call.head))
+        Ok(p.handle(&name, call.head))
     }
 }
 
@@ -296,7 +332,7 @@ impl SimplePluginCommand for Get {
     }
     fn run(&self, p: &DiffPlugin, _e: &EngineInterface, call: &EvaluatedCall, _input: &Value) -> Result<Value, LabeledError> {
         let name = call.opt::<String>(0)?.unwrap_or_else(|| "main".into());
-        Ok(if p.store.get(&name).is_some() { handle(&name, call.head) } else { Value::nothing(call.head) })
+        Ok(if p.store.get(&name).is_some() { p.handle(&name, call.head) } else { Value::nothing(call.head) })
     }
 }
 
@@ -508,9 +544,11 @@ impl PluginCommand for Changes {
         let store = p.store.clone();
         let s = call.head;
         let mut seq = None::<u64>;
+        // taken, not cloned: the stream must not hold the first snapshot for its whole life
+        let mut first = Some(first);
         let iter = std::iter::from_fn(move || {
             let l = match seq {
-                None => Some(first.clone()),
+                None => first.take(),
                 Some(n) => store.wait(&name, n, Duration::from_secs(15)),
             }?;
             seq = Some(l.seq);
@@ -579,6 +617,44 @@ impl SimplePluginCommand for Hunks {
     }
 }
 
+struct Stats;
+impl SimplePluginCommand for Stats {
+    type Plugin = DiffPlugin;
+    fn name(&self) -> &str {
+        "diff stats"
+    }
+    fn description(&self) -> &str {
+        "Process-wide counters: live handles, named diffs, snapshots held"
+    }
+    fn extra_description(&self) -> &str {
+        "Returns {pid, handles, named, loading, snapshots}. `handles` are the handles Nushell still holds, \
+         `named` the names with a diff, `loading` those still loading, and `snapshots` the diffs in memory: \
+         the newest under each name, plus any older one a request still holds."
+    }
+    fn signature(&self) -> Signature {
+        Signature::build("diff stats").input_output_type(Type::Nothing, Type::record()).category(cat())
+    }
+    fn run(&self, p: &DiffPlugin, _e: &EngineInterface, call: &EvaluatedCall, _input: &Value) -> Result<Value, LabeledError> {
+        Ok(stats(p, call.head))
+    }
+}
+
+fn stats(p: &DiffPlugin, s: Span) -> Value {
+    let (named, loading) = {
+        let live = p.store.live.lock().unwrap();
+        (live.len(), live.values().filter(|l| !l.loaded).count())
+    };
+    Value::record(
+        record! {
+            "pid" => Value::int(std::process::id() as i64, s),
+            "handles" => Value::int(p.handles.load(Ordering::Relaxed) as i64, s),
+            "named" => Value::int(named as i64, s),
+            "loading" => Value::int(loading as i64, s),
+            "snapshots" => Value::int(p.store.snapshots() as i64, s),
+        },
+        s,
+    )
+}
 
 struct Assets;
 impl SimplePluginCommand for Assets {
@@ -627,4 +703,39 @@ fn main() {
         highlight::syntax_set();
     });
     serve_plugin(&DiffPlugin::default(), MsgPackSerializer {})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn count(v: &Value, key: &str) -> i64 {
+        v.as_record().unwrap().get(key).unwrap().as_int().unwrap()
+    }
+
+    #[test]
+    fn stats_count_handles_names_loads_and_held_snapshots() {
+        let p = DiffPlugin::default();
+        let s = Span::test_data();
+        let st = stats(&p, s);
+        assert_eq!([count(&st, "handles"), count(&st, "named"), count(&st, "loading"), count(&st, "snapshots")], [0; 4]);
+
+        let a = p.store.begin("a", "patch");
+        let _h1 = p.handle("a", s);
+        let _h2 = p.handle("a", s);
+        let st = stats(&p, s);
+        assert_eq!([count(&st, "handles"), count(&st, "named"), count(&st, "loading"), count(&st, "snapshots")], [2, 1, 1, 1]);
+
+        // a request still holds the first snapshot while the load publishes
+        let old = p.store.get("a").unwrap().doc;
+        assert!(p.store.publish(a, Doc::new("a".into(), 0, "patch", vec![]), true));
+        p.store.begin("b", "sources");
+        let st = stats(&p, s);
+        assert_eq!([count(&st, "named"), count(&st, "loading"), count(&st, "snapshots")], [2, 1, 3]);
+        drop(old);
+        assert_eq!(count(&stats(&p, s), "snapshots"), 2);
+
+        p.dropped(&DiffHandle { name: "a".into() });
+        assert_eq!(count(&stats(&p, s), "handles"), 1);
+    }
 }
