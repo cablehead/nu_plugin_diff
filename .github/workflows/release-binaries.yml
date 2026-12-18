@@ -71,7 +71,9 @@ jobs:
           if [ "$RUNNER_OS" = Linux ]; then file "$bin" | grep -E 'statically linked|static-pie linked'; fi
           mkdir -p artifacts
           tar -czf "artifacts/${{ steps.version.outputs.artifact }}" -C "$(dirname "$bin")" "$(basename "$bin")"
-          (cd artifacts && shasum -a 256 "${{ steps.version.outputs.artifact }}" > "${{ steps.version.outputs.artifact }}.sha256" && cat "${{ steps.version.outputs.artifact }}.sha256")
+          # Windows runners have sha256sum but no shasum
+          sha=$(command -v sha256sum || echo "shasum -a 256")
+          (cd artifacts && $sha "${{ steps.version.outputs.artifact }}" > "${{ steps.version.outputs.artifact }}.sha256" && cat "${{ steps.version.outputs.artifact }}.sha256")
 
       # 6) Upload artifact for fan-in job
       - name: Upload artifact
