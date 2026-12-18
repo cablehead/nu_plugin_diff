@@ -36,7 +36,7 @@ Syntax colors come from [syntect](https://github.com/trishume/syntect), with the
 
 ## The components
 
-Two [Datastar Rocket](https://data-star.dev) components show a diff:
+Two custom elements show a diff. They are plain JavaScript modules with nothing to install:
 
 ```html
 <diff-files src="/d" for="view"></diff-files>
@@ -62,7 +62,7 @@ diff asset diff-file.js                     # one of them, as text, to serve
 [`demo/serve.nu`](demo/serve.nu) serves a diff at `/` (every file in one scroller) and `/one` (a file at a time), and the components from `diff asset`:
 
 ```sh
-DIFF=changes.patch http-nu --datastar-rocket --plugin ./target/release/nu_plugin_diff 127.0.0.1:3021 demo/serve.nu
+DIFF=changes.patch http-nu --plugin ./target/release/nu_plugin_diff 127.0.0.1:3021 demo/serve.nu
 ```
 
 ## Build

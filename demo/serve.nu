@@ -1,7 +1,7 @@
 # A diff in a page: <diff-files> beside <diff-file>, on the plugin. The
 # page holds only the rows near the view.
 #
-#   DIFF=changes.patch http-nu --datastar-rocket --plugin ./target/release/nu_plugin_diff 127.0.0.1:3021 demo/serve.nu
+#   DIFF=changes.patch http-nu --plugin ./target/release/nu_plugin_diff 127.0.0.1:3021 demo/serve.nu
 #
 # /      the whole diff in one scroller; the list jumps within it
 # /one   one file at a time; the list picks the file
@@ -9,23 +9,18 @@
 # The components and their stylesheet come from the plugin (`diff asset`),
 # so they always match the binary serving the rows.
 
-use http-nu/datastar *
-
 let d = (diff open $env.DIFF)
 
 # Syntax colors: syntect's GitHub theme, and a dark one for dark mode.
 let theme = $"(.highlight theme GitHub)\n@media \(prefers-color-scheme: dark\) {\n(.highlight theme 'Monokai Extended')\n}"
 
 def page [one: bool] {
-  let imports = {imports: {datastar: $DATASTAR_ROCKET_JS_PATH}} | to json -r
   let first = if $one { $d | diff files | get 0?.path? | default "" } else { null }
   let view = if $one { $"<diff-file id=view src=\"/d\" file=\"($first | str replace -a '"' '&quot;')\"></diff-file>" } else { "<diff-file id=view src=\"/d\"></diff-file>" }
   $"<!doctype html>
 <html><head><meta charset=utf-8><meta name=viewport content=\"width=device-width, initial-scale=1\"><title>nu_plugin_diff</title>
 <style>($theme)</style>
 <link rel=stylesheet href=\"/static/diff.css\">
-<script type=importmap>($imports)</script>
-<script type=module src=\"($DATASTAR_ROCKET_JS_PATH)\"></script>
 <script type=module src=\"/static/diff-file.js\"></script>
 <script type=module src=\"/static/diff-files.js\"></script>
 <style>
