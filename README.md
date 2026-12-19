@@ -1,6 +1,6 @@
 # nu_plugin_diff
 
-nu_plugin_diff shows a diff in a web page without sending the diff to the browser. The diff stays on the server, in the plugin; the page asks for the rows it is showing and gets them as plain HTML, colored. A diff of a million rows scrolls like a small one, and the page holds only a few screens of it.
+nu_plugin_diff shows a diff in a web page without sending the whole diff to the browser. The plugin keeps the diff in memory on the server. When you scroll past the rows the page holds, the page sends the server its scroll position, and the server answers with the HTML for the rows there, already colored. The page never holds more than a few screens of rows, so a diff of a million rows scrolls as smoothly as a small one.
 
 See it on [bun PR 30412](https://largediff-go-brr.ndyg.cross.stream/), a million rows, served by this plugin.
 
