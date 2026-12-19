@@ -2,9 +2,9 @@
 
 [![bun PR 30412, a million rows, in the diff viewer](docs/screenshot.png)](https://largediff-go-brr.ndyg.cross.stream/)
 
-nu_plugin_diff shows a diff in a web page without sending the whole diff to the browser. The plugin keeps the diff in memory on the server. When you scroll past the rows the page holds, the page sends the server its scroll position, and the server answers with the HTML for the rows there, already colored. The page holds a few screens of rows at most, for a diff of any size.
+nu_plugin_diff shows a diff in a web page without sending the whole diff to the browser. The plugin keeps the diff in memory on the server. When you scroll past the rows the page holds, the page sends the server its scroll position, and the server answers with the HTML for the rows there, already colored.
 
-[bun PR 30412](https://largediff-go-brr.ndyg.cross.stream/) is a million-row diff served by this plugin.
+Example: [bun PR 30412](https://largediff-go-brr.ndyg.cross.stream/), served by this plugin.
 
 ## Try it
 
