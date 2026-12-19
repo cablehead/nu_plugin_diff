@@ -138,15 +138,18 @@ function setup(host) {
         win.innerHTML = r.html;
         if (r.head != null) serverHead = r.head;
         st.fp = r.fp; st.top = r.top; st.bot = r.bot; st.total = r.total;
+        // The reader may have scrolled on while this was in flight, so read
+        // where they are now through the squeeze they scrolled under.
+        const now = old ? Math.round(fromDOM(old, box.scrollTop)) : y;
         if (st.target != null) {
           place(geo(null), st.target);
           st.target = null;
         } else if (performance.now() - lastScroll >= REST || !old) {
-          place(geo(null), y);
+          place(geo(null), now);
         } else {
-          // mid-gesture: the row at the top of the view stays where it is
-          const dTop = y >= st.top && y <= st.bot ? box.scrollTop - (y - st.top) : toDOM(old, st.top);
-          place(geo(dTop), y);
+          // mid-gesture: place the window so nothing on screen moves
+          if (now >= st.top && now <= st.bot) place(geo(box.scrollTop - (now - st.top)), now);
+          else { place(geo(toDOM(old, st.top))); st.again = true; }
         }
         syncHead();
       }
