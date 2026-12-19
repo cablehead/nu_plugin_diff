@@ -1,5 +1,6 @@
 /* <diff-file> and <diff-files>. Colors are Pierre's (@pierre/diffs) theme
-   accents, as diffs-rs records them. */
+   accents, as diffs-rs records them. Sizes are tokens, set to Stellar's
+   (www.cross.stream) values; a page sets them from its own. */
 
 diff-file, diff-files {
   --d-bg: #ffffff; --d-fg: #0a0a0a; --d-dim: #6b7280; --d-line: #e5e7eb; --d-panel: #f7f7f8;
@@ -10,6 +11,22 @@ diff-file, diff-files {
   --d-del-word: color-mix(in srgb, var(--d-del) 32%, transparent);
   --d-hunk-bg: color-mix(in srgb, var(--d-mod) 8%, transparent);
   --d-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* The server lays the diff out at these two heights (ROW_H and HEAD in
+     src/doc.rs): change them there with them. --d-head is also the file
+     list's header, so the two panes' headers end on one line. */
+  --d-row: 20px;
+  --d-head: 40px;
+  /* Stellar's --font-size--1 and --font-size--2 */
+  --d-font: clamp(0.833333rem, calc(0.81746rem + 0.079365vw), 0.888889rem);
+  --d-font-small: clamp(0.694444rem, calc(0.667108rem + 0.136684vw), 0.790123rem);
+  /* www.cross.stream's space steps */
+  --d-space-1: 0.25rem;
+  --d-space-2: 0.5rem;
+  --d-space-3: 1rem;
+  --d-line-w: 1px;
+  /* Stellar's --border-radius-1 */
+  --d-radius: clamp(0.15625rem, calc(0.022321rem + 0.669643vw), 0.625rem);
   color: var(--d-fg);
   background: var(--d-bg);
 }
@@ -19,6 +36,8 @@ diff-file, diff-files {
     --d-add: #07c480; --d-del: #ff2e3f; --d-mod: #009fff; --d-ren: #e879f9;
   }
 }
+
+diff-file *, diff-files * { box-sizing: border-box; }
 
 /* ---- <diff-file> */
 diff-file { display: flex; flex-direction: column; min-height: 0; position: relative; }
@@ -32,25 +51,31 @@ diff-file .scroll { flex: 1; min-height: 0; overflow: auto; position: relative; 
                     overscroll-behavior: contain; outline: none; }
 diff-file .spacer { position: relative; }
 diff-file .win { position: absolute; left: 0; right: 0; }
-diff-file.loading::after { content: "loading"; position: absolute; right: 12px; bottom: 8px; z-index: 2; color: var(--d-dim); font: 11px var(--d-mono); }
+diff-file.loading::after { content: "loading"; position: absolute; right: var(--d-space-3); bottom: var(--d-space-2); z-index: 2; color: var(--d-dim);
+                              font: var(--d-font-small) var(--d-mono); }
 
-section.vfile { position: absolute; left: 0; right: 0; overflow: hidden; border-top: 1px solid var(--d-line); }
-section.vfile.cut-top { border-top: none; }
-.vhead { position: absolute; top: 0; left: 0; right: 0; height: 40px; display: flex; gap: 8px; align-items: center;
-         padding: 0 12px; background: var(--d-panel); border-bottom: 1px solid var(--d-line);
-         font: 12px var(--d-mono); white-space: nowrap; overflow: hidden; }
+/* the line above each file sits in the gap before it, outside the file's
+   box, so the header fills exactly --d-head and the rows start under it */
+section.vfile { position: absolute; left: 0; right: 0; overflow: hidden;
+                box-shadow: 0 calc(-1 * var(--d-line-w)) 0 var(--d-line); }
+section.vfile.cut-top { box-shadow: none; }
+.vhead { position: absolute; top: 0; left: 0; right: 0; height: var(--d-head); display: flex; gap: var(--d-space-2);
+         align-items: center; padding: 0 var(--d-space-3); background: var(--d-panel);
+         border-bottom: var(--d-line-w) solid var(--d-line);
+         font: var(--d-font) var(--d-mono); white-space: nowrap; overflow: hidden; }
 .vhead .path { overflow: hidden; text-overflow: ellipsis; }
 .vhead .spacer { flex: 1; }
-.vhead .badge { font-size: 11px; padding: 0 6px; border-radius: 10px; border: 1px solid; }
+.vhead .badge { font-size: var(--d-font-small); padding: 0 var(--d-space-2); border-radius: var(--d-radius);
+                border: var(--d-line-w) solid; }
 .badge.added { color: var(--d-add); } .badge.deleted { color: var(--d-del); } .badge.renamed { color: var(--d-ren); }
 .adds { color: var(--d-add); } .dels { color: var(--d-del); }
 .vrows { position: absolute; left: 0; right: 0; overflow-x: auto; }
 
 .row { display: grid; grid-template-columns: 4.2em 4.2em 1.4em 1fr; width: max-content; min-width: 100%;
-       font: 12px var(--d-mono); line-height: 20px; height: 20px; }
-.row .no { text-align: right; padding: 0 8px; color: var(--d-dim); user-select: none; }
+       font: var(--d-font) var(--d-mono); line-height: var(--d-row); height: var(--d-row); }
+.row .no { text-align: right; padding: 0 var(--d-space-2); color: var(--d-dim); user-select: none; }
 .row .sign { text-align: center; color: var(--d-dim); user-select: none; }
-.row .code { white-space: pre; padding-right: 16px; background: transparent; color: inherit; }
+.row .code { white-space: pre; padding-right: var(--d-space-3); background: transparent; color: inherit; }
 .row.add { background: var(--d-add-bg); } .row.add .sign { color: var(--d-add); }
 .row.del { background: var(--d-del-bg); } .row.del .sign { color: var(--d-del); }
 /* the words that changed within a replaced line: darker than the line's tint,
@@ -59,26 +84,28 @@ section.vfile.cut-top { border-top: none; }
 .row.del .dw { background: var(--d-del-word); }
 .row.hunk-header { background: var(--d-hunk-bg); color: var(--d-dim); }
 .row.meta .code { color: var(--d-dim); font-style: italic; }
-.derr { padding: 12px; color: var(--d-del); font: 12px var(--d-mono); }
+.derr { padding: var(--d-space-3); color: var(--d-del); font: var(--d-font) var(--d-mono); }
 
 /* ---- <diff-files> */
-diff-files { display: block; overflow: auto; font: 12px var(--d-mono); }
-diff-files .dsum { position: sticky; top: 0; z-index: 1; display: flex; gap: 8px; padding: 8px 10px;
-                   background: var(--d-panel); border-bottom: 1px solid var(--d-line); }
+diff-files { display: block; overflow: auto; font: var(--d-font) var(--d-mono); }
+diff-files .dsum { position: sticky; top: 0; z-index: 1; display: flex; gap: var(--d-space-2); align-items: center;
+                   height: var(--d-head); padding: 0 var(--d-space-3); white-space: nowrap; overflow: hidden;
+                   background: var(--d-panel); border-bottom: var(--d-line-w) solid var(--d-line); }
 diff-files .dsum.loading::after { content: "loading"; color: var(--d-dim); }
-diff-files ul { list-style: none; margin: 0; padding: 0 0 0 12px; }
-diff-files > ul { padding-left: 4px; }
-diff-files summary, diff-files li.file { display: flex; gap: 6px; align-items: baseline; padding: 2px 8px;
+diff-files ul { list-style: none; margin: 0; padding: 0 0 0 var(--d-space-3); }
+diff-files > ul { padding-left: var(--d-space-1); }
+diff-files summary, diff-files li.file { display: flex; gap: var(--d-space-2); align-items: center;
+                                         line-height: var(--d-row); padding: 0 var(--d-space-2);
                                          white-space: nowrap; cursor: pointer; }
 diff-files summary { list-style: none; color: var(--d-dim); }
 diff-files summary::-webkit-details-marker { display: none; }
 diff-files summary::before { content: "\25BE"; width: 1em; }
 diff-files details:not([open]) > summary::before { content: "\25B8"; }
 diff-files .name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
-diff-files .n { display: flex; gap: 6px; font-size: 11px; color: var(--d-dim); }
+diff-files .n { display: flex; gap: var(--d-space-2); font-size: var(--d-font-small); color: var(--d-dim); }
 diff-files .st { width: 1.2em; font-weight: 600; }
 diff-files .st.added { color: var(--d-add); } diff-files .st.deleted { color: var(--d-del); }
 diff-files .st.modified { color: var(--d-mod); } diff-files .st.renamed { color: var(--d-ren); }
 diff-files li.file:hover { background: var(--d-panel); }
 diff-files li.file.active { background: color-mix(in srgb, var(--d-mod) 14%, transparent);
-                            box-shadow: inset 3px 0 0 var(--d-mod); }
+                            box-shadow: inset calc(3 * var(--d-line-w)) 0 0 var(--d-mod); }
