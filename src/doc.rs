@@ -147,7 +147,10 @@ pub struct Slice {
 }
 
 impl Doc {
-    pub fn new(name: String, version: u64, mode: &'static str, files: Vec<Arc<FileDiff>>) -> Doc {
+    /// The files go in the file list's order (see `tree_cmp`), so the view
+    /// and the list agree on what comes next.
+    pub fn new(name: String, version: u64, mode: &'static str, mut files: Vec<Arc<FileDiff>>) -> Doc {
+        files.sort_by(|a, b| tree_cmp(&a.path, &b.path));
         let mut tops = Vec::with_capacity(files.len());
         let (mut y, mut rows, mut adds, mut dels) = (0u64, 0u64, 0u64, 0u64);
         for f in &files {
@@ -239,6 +242,27 @@ impl Doc {
             fp.push_str(&format!(",{}:{}-{}", sec.f, sec.a, sec.b));
         }
         fp
+    }
+}
+
+/// The file list's order: at each folder, its folders before its files,
+/// each by name. A stable sort by it keeps paths that compare equal in the
+/// order they came.
+pub fn tree_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    let (mut a, mut b) = (a.split('/').peekable(), b.split('/').peekable());
+    loop {
+        match (a.next(), b.next()) {
+            (Some(x), Some(y)) => {
+                // a folder sorts before a file; then by name
+                let o = a.peek().is_none().cmp(&b.peek().is_none()).then_with(|| x.cmp(y));
+                if o.is_ne() {
+                    return o;
+                }
+            }
+            (None, None) => return std::cmp::Ordering::Equal,
+            (None, Some(_)) => return std::cmp::Ordering::Less,
+            (Some(_), None) => return std::cmp::Ordering::Greater,
+        }
     }
 }
 

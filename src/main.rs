@@ -104,7 +104,10 @@ impl Store {
             return false;
         }
         let mut doc = doc;
-        doc.version = l.doc.version + if loaded || l.loaded { 1 } else { 0 };
+        // a loading diff keeps its version while files only join after the
+        // ones already shown; one sorted in among them moves every file below
+        let kept = l.doc.files.len() <= doc.files.len() && l.doc.files.iter().zip(&doc.files).all(|(a, b)| Arc::ptr_eq(a, b));
+        doc.version = l.doc.version + if loaded || l.loaded || !kept { 1 } else { 0 };
         l.doc = Arc::new(doc);
         self.hold(&l.doc);
         l.loaded = loaded;
