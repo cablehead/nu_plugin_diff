@@ -13,6 +13,13 @@
 //                                  {unchanged: true}. Pixels: y is the top of
 //                                  the view; the window covers top..bot.
 //
+// With mode=push the page keeps one stream for the view instead, and the
+// server pushes the rows on it:
+//   GET  {src}/view?id             SSE: "tick" as /live, and "win" carrying
+//                                  what /win answers, for each POST below
+//   POST {src}/view?id&y&vh&file&fp&lead
+//                                  204: where the view is now
+//
 // The scroll area is squeezed, as in nu_plugin_ghostty's <ghostty-term> and
 // largediff's /anchor/ viewer (after CodeMirror 6's BigScaler): a browser
 // can't make an element millions of pixels tall, so the spacer is at most
@@ -27,6 +34,7 @@
 //   file  a file's path or number; empty for the whole diff. Changing it
 //         starts the new file at its top.
 //   cap   the most pixels the scroll area takes (default 4,000,000)
+//   mode  "push" for the one-stream protocol above; otherwise the page asks
 //
 // Methods:
 //   jump(y)  scroll to pixel y of the diff (a file's `data-top` in <diff-files>)
@@ -82,6 +90,23 @@ function setup(host) {
   // the squeeze can't place a pixel outside the window exactly
   const st = { total: 0, top: -1, bot: -1, fp: "", cur: -1, busy: false, again: false, target: null };
 
+  // ---- the two ways to get a window: ask for it, or say where the view is
+  // and take the next window the server pushes (mode=push). A push that
+  // never comes, as when the POST beat the stream's subscription, is
+  // posted again.
+  const push = host.getAttribute("mode") === "push";
+  const id = push ? (crypto.randomUUID?.() ?? String(Math.random()).slice(2)) : "";
+  let waiting = null;
+  const ask = push
+    ? (q) => new Promise((resolve, reject) => {
+        q.set("id", id);
+        const post = () => fetch(`${src}/view?${q}`, { method: "POST" }).catch(reject);
+        const retry = setInterval(post, 1000);
+        waiting = (r) => { clearInterval(retry); resolve(r); };
+        post();
+      })
+    : async (q) => (await fetch(`${src}/win?${q}`)).json();
+
   // ---- the squeeze: document pixels to scroller pixels and back.
   // g: {o, b, total, span, dTop, dBot}
   const REST = 300;
@@ -134,7 +159,7 @@ function setup(host) {
       const lead = Math.abs(dy) < 50 ? 0 : Math.sign(dy) * (Math.abs(dy) > box.clientHeight ? 2 : 1);
       lastY = y;
       const q = new URLSearchParams({ y, vh: box.clientHeight || 600, file: host.file || "", fp: st.fp, lead });
-      const r = await (await fetch(`${src}/win?${q}`)).json();
+      const r = await ask(q);
       if (r.error) throw new Error(r.error);
       if (!r.unchanged) {
         const old = g;
@@ -224,7 +249,8 @@ function setup(host) {
   };
 
   // ---- the live stream: the diff grew, or was opened again
-  const live = new EventSource(`${src}/live`);
+  const live = new EventSource(push ? `${src}/view?id=${id}` : `${src}/live`);
+  live.addEventListener("win", (ev) => { const w = waiting; waiting = null; w?.(JSON.parse(ev.data)); });
   live.addEventListener("tick", (ev) => {
     const t = JSON.parse(ev.data);
     host.classList.toggle("loading", !t.loaded);
