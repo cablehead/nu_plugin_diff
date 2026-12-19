@@ -63,12 +63,13 @@ function setup(host) {
     busy = true;
     try {
       const html = await (await fetch(`${src}/files`)).text();
-      const key = active ? active.dataset.file : null;
+      // by path: a file's index moves when the list grows around it
+      const key = active ? active.dataset.path : null;
       const top = host.scrollTop;
       host.innerHTML = html;
       host.scrollTop = top;
       active = null;
-      if (key != null) mark("data-file", key);
+      if (key != null) mark("data-path", key);
       else if (view()?.getAttribute("file")) mark("data-path", view().getAttribute("file"));
     } catch {}
     busy = false;

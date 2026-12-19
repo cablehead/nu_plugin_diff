@@ -119,8 +119,8 @@ pub fn render_window(doc: &Doc, s: &Slice, file: Option<usize>) -> Window {
     Window { html, rows: nrows }
 }
 
-/// The changed files as a tree, as HTML: folders before files, each sorted
-/// by name, a folder with one folder inside it shown as one row ("src/a/"),
+/// The changed files as a tree, as HTML, in the document's own file order
+/// (folders before files, each by name: `Doc::new` sorts them), a folder with one folder inside it shown as one row ("src/a/"),
 /// totals on every folder, and the status as a letter in its kind's color.
 /// `loaded` false marks the totals as still growing.
 pub fn tree_html(doc: &Doc, loaded: bool) -> String {
@@ -164,9 +164,7 @@ pub fn tree_html(doc: &Doc, loaded: bool) -> String {
             walk(out, doc, sub);
             out.push_str("</details></li>");
         }
-        let mut files: Vec<&(String, usize)> = d.files.iter().collect();
-        files.sort();
-        for (name, i) in files {
+        for (name, i) in &d.files {
             let f = &doc.files[*i];
             let (letter, kind) = match f.status {
                 "added" => ("A", "added"),
@@ -298,6 +296,28 @@ mod tests {
         assert!(h.contains("data-path=\"top.md\""));
         assert!(!h.contains("loading"));
         assert!(tree_html(&d, false).contains("dsum loading"));
+    }
+
+    #[test]
+    fn the_view_lays_files_out_in_the_lists_order() {
+        // git writes plain path order: package.json, packages/a/b.ts, rust-toolchain.toml, ...
+        let paths = ["package.json", "packages/a/b.ts", "rust-toolchain.toml", "scripts/x.ts", "src/a.rs", "src/z/y.rs"];
+        let mut p = String::new();
+        for path in paths {
+            let _ = write!(p, "diff --git a/{path} b/{path}\nnew file mode 100644\n--- /dev/null\n+++ b/{path}\n@@ -0,0 +1 @@\n+x\n");
+        }
+        let d = doc(&p);
+        let view: Vec<&str> = d.files.iter().map(|f| f.path.as_str()).collect();
+        let h = tree_html(&d, true);
+        let mut list: Vec<(usize, &str)> = paths.iter().map(|q| (h.find(&format!("data-path=\"{q}\"")).unwrap(), *q)).collect();
+        list.sort();
+        let list: Vec<&str> = list.into_iter().map(|(_, q)| q).collect();
+        assert_eq!(view, list);
+        assert_eq!(view, ["packages/a/b.ts", "scripts/x.ts", "src/z/y.rs", "src/a.rs", "package.json", "rust-toolchain.toml"]);
+        // each list entry points at its own file in the view, top included
+        for (i, f) in d.files.iter().enumerate() {
+            assert!(h.contains(&format!("data-file=\"{i}\" data-top=\"{}\" data-path=\"{}\"", d.tops[i], f.path)), "{h}");
+        }
     }
 
     #[test]
