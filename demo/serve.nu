@@ -57,12 +57,22 @@ def json-resp [] { to json -r | metadata set { merge {'http.response': {headers:
         interleave {
           $d | diff changes | each {|c| {event: "tick", data: ($c | to json -r)} }
         } {
-          .bus sub $"view.($q.id)" | each {|m|
+          # WebKit on Linux (libsoup) reads a brotli stream about 8 KB per
+          # network arrival and keeps the rest until more bytes come, so a
+          # 45-200 KB window would wait for later traffic. A few empty "pad"
+          # events after each window, each written on its own a few ms apart,
+          # bring the rest through. The page ignores them.
+          .bus sub $"view.($q.id)" | each --flatten {|m|
             let v = $m.value
             let w = try {
               $d | diff window ($v.y? | default 0 | into int) ($v.vh? | default 900 | into int) --file ($v.file? | default "") --fp ($v.fp? | default "") --lead ($v.lead? | default 0 | into int)
             } catch {|e| {error: $e.msg} }
-            {event: "win", data: ($w | to json -r)}
+            let data = $w | to json -r
+            let pads = (($data | str length) / 8192 | math ceil) * 2 + 2
+            [{event: "win", data: $data}] | append (1..$pads | each { {event: "pad", data: ""} }) | each {|e|
+              if $e.event == "pad" { sleep 3ms }
+              $e
+            }
           }
         } | to sse
       }
