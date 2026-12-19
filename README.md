@@ -1,8 +1,18 @@
 # nu_plugin_diff
 
+[![bun PR 30412, a million rows, in the diff viewer](docs/screenshot.png)](https://largediff-go-brr.ndyg.cross.stream/)
+
 nu_plugin_diff shows a diff in a web page without sending the whole diff to the browser. The plugin keeps the diff in memory on the server. When you scroll past the rows the page holds, the page sends the server its scroll position, and the server answers with the HTML for the rows there, already colored. The page never holds more than a few screens of rows, so a diff of a million rows scrolls as smoothly as a small one.
 
 See it on [bun PR 30412](https://largediff-go-brr.ndyg.cross.stream/), a million rows, served by this plugin.
+
+## Try it
+
+[`demo/serve.nu`](demo/serve.nu) serves a diff at `/` (every file in one scroller) and `/one` (a file at a time), and the components from `diff asset`:
+
+```sh
+DIFF=changes.patch http-nu --plugin ./target/release/nu_plugin_diff 127.0.0.1:3021 demo/serve.nu
+```
 
 ## The plugin
 
@@ -57,14 +67,6 @@ The components and their stylesheet are built into the plugin, so a server hands
 ```nu
 diff assets                                 # [diff-file.js diff-files.js diff.css]
 diff asset diff-file.js                     # one of them, as text, to serve
-```
-
-## Demo
-
-[`demo/serve.nu`](demo/serve.nu) serves a diff at `/` (every file in one scroller) and `/one` (a file at a time), and the components from `diff asset`:
-
-```sh
-DIFF=changes.patch http-nu --plugin ./target/release/nu_plugin_diff 127.0.0.1:3021 demo/serve.nu
 ```
 
 ## Build
