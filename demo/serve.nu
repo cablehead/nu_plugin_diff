@@ -5,6 +5,7 @@
 #
 # /      the whole diff in one scroller; the list jumps within it
 # /one   one file at a time; the list picks the file
+# /push   as /, with mode=push: one stream per view, rows pushed on it
 #
 # The components and their stylesheet come from the plugin (`diff asset`),
 # so they always match the binary serving the rows.
@@ -14,9 +15,9 @@ let d = (diff open $env.DIFF)
 # Syntax colors: syntect's GitHub theme, and a dark one for dark mode.
 let theme = $"(.highlight theme GitHub)\n@media \(prefers-color-scheme: dark\) {\n(.highlight theme 'Monokai Extended')\n}"
 
-def page [one: bool] {
+def page [one: bool, mode: string = ""] {
   let first = if $one { $d | diff files | get 0?.path? | default "" } else { null }
-  let view = if $one { $"<diff-file id=view src=\"/d\" file=\"($first | str replace -a '"' '&quot;')\"></diff-file>" } else { "<diff-file id=view src=\"/d\"></diff-file>" }
+  let view = if $one { $"<diff-file id=view src=\"/d\" file=\"($first | str replace -a '"' '&quot;')\"></diff-file>" } else { $"<diff-file id=view src=\"/d\" mode=\"($mode)\"></diff-file>" }
   $"<!doctype html>
 <html><head><meta charset=utf-8><meta name=viewport content=\"width=device-width, initial-scale=1\"><title>nu_plugin_diff</title>
 <style>($theme)</style>
@@ -41,10 +42,41 @@ def json-resp [] { to json -r | metadata set { merge {'http.response': {headers:
   match $req.path {
     "/" => { page false }
     "/one" => { page true }
+    "/push" => { page false "push" }
     "/d/live" => {
       $d | diff changes | each {|c| {event: "tick", data: ($c | to json -r)} } | to sse
     }
     "/d/files" => { $d | diff files --html }
+    # mode=push: the view's one stream, and the POSTs that say where it is
+    "/d/view" => {
+      let q = $req.query
+      if $req.method == "POST" {
+        $q | .bus pub $"view.($q.id)"
+        null | metadata set { merge {'http.response': {status: 204}} }
+      } else {
+        interleave {
+          $d | diff changes | each {|c| {event: "tick", data: ($c | to json -r)} }
+        } {
+          # WebKit on Linux (libsoup) reads a brotli stream about 8 KB per
+          # network arrival and keeps the rest until more bytes come, so a
+          # 45-200 KB window would wait for later traffic. A few empty "pad"
+          # events after each window, each written on its own a few ms apart,
+          # bring the rest through. The page ignores them.
+          .bus sub $"view.($q.id)" | each --flatten {|m|
+            let v = $m.value
+            let w = try {
+              $d | diff window ($v.y? | default 0 | into int) ($v.vh? | default 900 | into int) --file ($v.file? | default "") --fp ($v.fp? | default "") --lead ($v.lead? | default 0 | into int)
+            } catch {|e| {error: $e.msg} }
+            let data = $w | to json -r
+            let pads = (($data | str length) / 8192 | math ceil) * 2 + 2
+            [{event: "win", data: $data}] | append (1..$pads | each { {event: "pad", data: ""} }) | each {|e|
+              if $e.event == "pad" { sleep 3ms }
+              $e
+            }
+          }
+        } | to sse
+      }
+    }
     "/d/win" => {
       let q = $req.query
       try {
