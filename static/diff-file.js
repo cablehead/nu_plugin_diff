@@ -85,6 +85,9 @@ function setup(host) {
   // ---- the squeeze: document pixels to scroller pixels and back.
   // g: {o, b, total, span, dTop, dBot}
   const REST = 300;
+  // screens of drawn rows left ahead when the next window is asked for
+  const AHEAD = 1;
+  let lastSeen = 0;
   let g = null, lastScroll = 0, restTimer = 0, lastWrote = -1, lastY = 0;
   const geo = (dTop) => {
     const total = st.total;
@@ -188,7 +191,14 @@ function setup(host) {
       clearTimeout(restTimer);
       restTimer = setTimeout(() => { if (g) place(geo(null), docY()); fetchWindow(true); }, REST);
     }
-    if (!covers(docY())) fetchWindow(true);
+    // Ask for the next rows while a screen of drawn rows is still ahead, so
+    // the answer can land before the reader runs off the end.
+    const y = docY(), vh = box.clientHeight, dir = Math.sign(y - lastSeen);
+    lastSeen = y;
+    const short = st.top >= 0 && (dir > 0
+      ? Math.min(y + vh * (1 + AHEAD), st.total) > st.bot
+      : dir < 0 && Math.max(y - vh * AHEAD, 0) < st.top);
+    if (!covers(y) || short) fetchWindow(true);
   }, { passive: true });
   cleanup(() => clearTimeout(restTimer));
   const resize = new ResizeObserver(() => fetchWindow(true));

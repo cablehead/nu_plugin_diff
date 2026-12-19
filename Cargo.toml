@@ -1,6 +1,6 @@
 [package]
 name = "nu_plugin_diff"
-version = "0.2.1"
+version = "0.2.2"
 edition = "2021"
 description = "Holds diffs on the server and projects them into a page as plain HTML"
 
