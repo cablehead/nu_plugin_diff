@@ -2,9 +2,9 @@
 
 [![bun PR 30412, a million rows, in the diff viewer](docs/screenshot.png)](https://largediff-go-brr.ndyg.cross.stream/)
 
-nu_plugin_diff shows a diff in a web page without sending the whole diff to the browser. The plugin keeps the diff in memory on the server. When you scroll past the rows the page holds, the page sends the server its scroll position, and the server answers with the HTML for the rows there, already colored. The page never holds more than a few screens of rows, so a diff of a million rows scrolls as smoothly as a small one.
+nu_plugin_diff shows a diff in a web page without sending the whole diff to the browser. The plugin keeps the diff in memory on the server. When you scroll past the rows the page holds, the page sends the server its scroll position, and the server answers with the HTML for the rows there, already colored.
 
-See it on [bun PR 30412](https://largediff-go-brr.ndyg.cross.stream/), a million rows, served by this plugin.
+Example: [bun PR 30412](https://largediff-go-brr.ndyg.cross.stream/), served by this plugin.
 
 ## Try it
 
@@ -44,7 +44,7 @@ $d | diff hunks                             # the same, for a diff already open
 
 A row is `{kind, old, new, text, changes}`, kind context, add or delete. A deleted line paired with the added line after it carries `changes`, its words as `{text, emphasized}`.
 
-Syntax colors come from [syntect](https://github.com/trishume/syntect), with the classes of http-nu's `.highlight`, so `.highlight theme` styles them. Colors are exact wherever you land: a jump into the middle of a file colors everything above it first, once.
+Syntax colors come from [syntect](https://github.com/trishume/syntect), with the classes of http-nu's `.highlight`, so `.highlight theme` styles them. When the page jumps into the middle of a file, the plugin colors the lines above it first, once, so the colors match a read from the top.
 
 ## The components
 
@@ -56,7 +56,7 @@ Two custom elements show a diff. They are plain JavaScript modules with nothing 
 <diff-file id="view" src="/d" file="src/lib.rs"></diff-file>
 ```
 
-`<diff-file>` shows one file, or with no `file` every file in one scroller. It asks `{src}/win` for the rows at its scroll position and listens for ticks on `{src}/live`. A browser can't make an element millions of pixels tall, so its scroll area is squeezed, after [nu_plugin_ghostty](https://github.com/cablehead/nu_plugin_ghostty)'s `<ghostty-term>`: the rows on screen scroll 1:1 and only the gaps above and below them are squeezed.
+`<diff-file>` shows one file, or with no `file` every file in one scroller. It asks `{src}/win` for the rows at its scroll position and listens for ticks on `{src}/live`. A browser can't make an element millions of pixels tall, so the scroll area is shorter than the diff. The rows on screen scroll at their real size, and only the distance above and below them is compressed. [nu_plugin_ghostty](https://github.com/cablehead/nu_plugin_ghostty)'s `<ghostty-term>` scrolls the same way.
 
 Within a deleted line and the added line it pairs with, the words that changed are wrapped in `<span class="dw">`, with each run of letters and digits a word and each punctuation mark its own, inside the syntax spans, and `diff.css` darkens them over the line's tint. The pairing and the word diff are the ones `diff hunks` reports. Lines over 1000 bytes, pairs that share less than 40% of their text, and rows past a window's 20 ms of word diffs are drawn without marks.
 
