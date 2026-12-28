@@ -71,7 +71,7 @@ pub fn hunks(f: &FileDiff, deadline: Instant) -> Vec<Hunk> {
     for p in pairs(&f.rows) {
         for k in 0..p.n {
             let (Some(d), Some(a)) = (at[(p.del + k) as usize], at[(p.add + k) as usize]) else { continue };
-            let (o, n) = word_ranges(&out[d.0].rows[d.1].text, &out[a.0].rows[a.1].text, deadline);
+            let (o, n) = word_ranges(&out[d.0].rows[d.1].text, &out[a.0].rows[a.1].text, f.ignore_whitespace, deadline);
             let row = &mut out[d.0].rows[d.1];
             row.changes = Some(segs(&row.text, &o));
             let row = &mut out[a.0].rows[a.1];
@@ -181,7 +181,7 @@ mod tests {
     fn modified_line_has_word_changes() {
         let old = "fn a() {\n    let x = compute(1);\n}\n";
         let new = "fn a() {\n    let y = compute(1);\n}\n";
-        let hs = hunks(&diff_file(&input(Some(old), Some(new)), 3).unwrap(), soon());
+        let hs = hunks(&diff_file(&input(Some(old), Some(new)), 3, false).unwrap(), soon());
         assert_eq!(hs.len(), 1);
         let h = &hs[0];
         assert_eq!((h.header.as_str(), h.old_start, h.old_len, h.new_start, h.new_len), ("@@ -1,3 +1,3 @@", 1, 3, 1, 3));
@@ -198,7 +198,7 @@ mod tests {
 
     #[test]
     fn added_file_is_one_hunk_of_adds() {
-        let hs = hunks(&diff_file(&input(None, Some("one\ntwo\n")), 3).unwrap(), soon());
+        let hs = hunks(&diff_file(&input(None, Some("one\ntwo\n")), 3, false).unwrap(), soon());
         assert_eq!(hs.len(), 1);
         assert_eq!((hs[0].old_start, hs[0].old_len, hs[0].new_start, hs[0].new_len), (0, 0, 1, 2));
         let rows: Vec<_> = hs[0].rows.iter().map(|r| (r.kind, r.old, r.new, r.text.as_str(), r.changes.is_none())).collect();
@@ -208,7 +208,7 @@ mod tests {
     #[test]
     fn empty_diff_has_no_hunks() {
         let same = "a\nb\n";
-        assert!(hunks(&diff_file(&input(Some(same), Some(same)), 3).unwrap(), soon()).is_empty());
+        assert!(hunks(&diff_file(&input(Some(same), Some(same)), 3, false).unwrap(), soon()).is_empty());
         assert!(parse_patch(Arc::from("")).unwrap().is_empty());
     }
 

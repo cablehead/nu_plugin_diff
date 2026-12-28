@@ -21,6 +21,7 @@ DIFF=changes.patch http-nu --plugin ./target/release/nu_plugin_diff 127.0.0.1:30
 ```nu
 let d = diff open changes.patch             # a unified diff, path or text in; returns its handle at once
 let d = [{path old new}] | diff open        # or the two sides of each file, diffed here
+let d = [{path old new}] | diff open --ignore-whitespace   # lines that differ only in whitespace are the same
 $d | diff files                             # [{i path old_path status binary adds dels rows top}]
 $d | diff files --html                      # the same, as a tree for <diff-files>
 $d | diff window 120000 900                 # the rows around pixel 120000 of the whole diff, as HTML
@@ -32,6 +33,8 @@ diff stats                                  # {pid handles named loading snapsho
 ```
 
 `diff open` reads a patch on a thread of its own and publishes each batch of files as it goes, so a page shows the first files while the rest load; `loaded` turns true when it is done. A handle names the diff (`--name`, `main` by default), and opening again under the name replaces what every handle to it sees. Rows are 20 px and each file has a 40 px header, so a position is a pixel.
+
+`--ignore-whitespace` compares lines as `git diff -w` and GitHub's Hide whitespace do. A line that was only re-indented is a context row, with its new text, and a file with no other change has no rows. It needs the two sides of each file, so it is an error on a patch.
 
 The same diff as plain data, with no HTML:
 

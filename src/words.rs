@@ -104,8 +104,9 @@ fn tokens(line: &str) -> Vec<&str> {
 
 /// The changed byte ranges of each line: (old's, new's), split at word and
 /// punctuation boundaries and merged where they touch. Past `deadline` the
-/// diff comes back coarse: the whole line changed.
-pub fn word_ranges(old: &str, new: &str, deadline: Instant) -> (Vec<Range<usize>>, Vec<Range<usize>>) {
+/// diff comes back coarse: the whole line changed. With `ignore_whitespace`
+/// a run of whitespace is never a change of its own.
+pub fn word_ranges(old: &str, new: &str, ignore_whitespace: bool, deadline: Instant) -> (Vec<Range<usize>>, Vec<Range<usize>>) {
     let (old_tokens, new_tokens) = (tokens(old), tokens(new));
     let diff = TextDiff::configure().algorithm(Algorithm::Myers).deadline(deadline).diff_slices(&old_tokens, &new_tokens);
     let (mut o, mut n) = (Vec::new(), Vec::new());
@@ -116,17 +117,22 @@ pub fn word_ranges(old: &str, new: &str, deadline: Instant) -> (Vec<Range<usize>
     };
     for c in diff.iter_all_changes() {
         let len = c.value().len();
+        let marked = !(ignore_whitespace && c.value().trim().is_empty());
         match c.tag() {
             ChangeTag::Equal => {
                 oi += len;
                 ni += len;
             }
             ChangeTag::Delete => {
-                add(&mut o, oi..oi + len);
+                if marked {
+                    add(&mut o, oi..oi + len);
+                }
                 oi += len;
             }
             ChangeTag::Insert => {
-                add(&mut n, ni..ni + len);
+                if marked {
+                    add(&mut n, ni..ni + len);
+                }
                 ni += len;
             }
         }
@@ -156,7 +162,7 @@ pub fn row_marks(f: &FileDiff, i: u32, budget: &mut Duration) -> Option<Vec<Rang
         return None;
     }
     let t = Instant::now();
-    let ranges = word_ranges(old, new, t + *budget);
+    let ranges = word_ranges(old, new, f.ignore_whitespace, t + *budget);
     *budget = budget.saturating_sub(t.elapsed());
     if distance(old, new, &ranges) > MAX_DISTANCE {
         return None;
@@ -273,16 +279,23 @@ mod tests {
     #[test]
     fn ranges_are_bytes_of_each_line() {
         // punctuation is its own token, so only the digit inside "compute(1);" changes
-        let (o, n) = word_ranges("let x = compute(1);", "let yy = compute(2);", soon());
+        let (o, n) = word_ranges("let x = compute(1);", "let yy = compute(2);", false, soon());
         assert_eq!(o, [4..5, 16..17]);
         assert_eq!(n, [4..6, 17..18]);
-        let (o, n) = word_ranges("a b c", "a c", soon());
+        let (o, n) = word_ranges("a b c", "a c", false, soon());
         assert_eq!((o, n), (vec![2..4], vec![]));
     }
 
     #[test]
+    fn ignoring_whitespace_marks_no_indentation() {
+        let (old, new) = ("  f(a);", "      f(a, b);");
+        assert_eq!(word_ranges(old, new, false, soon()).1[0], 0..6);
+        assert_eq!(word_ranges(old, new, true, soon()), (vec![], vec![9..10, 11..12]));
+    }
+
+    #[test]
     fn a_prefix_before_punctuation_marks_only_the_prefix() {
-        let (o, n) = word_ranges("Ok(handle(&name, x))", "Ok(p.handle(&name, x))", soon());
+        let (o, n) = word_ranges("Ok(handle(&name, x))", "Ok(p.handle(&name, x))", false, soon());
         assert_eq!((o, n), (vec![], vec![3..5]));
     }
 
@@ -316,7 +329,7 @@ mod tests {
         let mut side = crate::doc::Side::new(std::sync::Arc::from(new));
         side.push(0, new.len());
         let html = line_html(&side, 0, syntax_for("x.rs"));
-        let (_, n) = word_ranges(old, new, soon());
+        let (_, n) = word_ranges(old, new, false, soon());
         let marked = mark(&html, &n);
         assert_eq!(marked.matches("<span").count(), marked.matches("</span>").count(), "{marked}");
         // only the letter inside the brackets changed
@@ -338,9 +351,9 @@ mod tests {
 
     #[test]
     fn distance_of_same_and_unrelated_lines() {
-        let same = word_ranges("a b", "a b", soon());
+        let same = word_ranges("a b", "a b", false, soon());
         assert_eq!(distance("a b", "a b", &same), 0.0);
-        let r = word_ranges("alpha", "omega", soon());
+        let r = word_ranges("alpha", "omega", false, soon());
         assert_eq!(distance("alpha", "omega", &r), 1.0);
     }
 }

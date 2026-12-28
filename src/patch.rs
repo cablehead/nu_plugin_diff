@@ -27,6 +27,7 @@ fn new_file(buf: &Arc<str>) -> FileDiff {
         adds: 0,
         dels: 0,
         key: 0,
+        ignore_whitespace: false,
         paired: Default::default(),
     }
 }

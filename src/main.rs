@@ -273,11 +273,13 @@ impl SimplePluginCommand for Open {
             .optional("path", SyntaxShape::String, "a unified diff; read here, never sent through the pipe")
             .named("name", SyntaxShape::String, "the diff's name (default: main)", Some('n'))
             .named("context", SyntaxShape::Int, "lines of context around each change, for two sides (default: 3)", Some('c'))
+            .switch("ignore-whitespace", "lines that differ only in whitespace are the same, as with git diff -w; for two sides", Some('w'))
             .input_output_types(vec![(Type::Nothing, Type::Any), (Type::String, Type::Any), (Type::Any, Type::Any)])
             .category(cat())
     }
     fn run(&self, p: &DiffPlugin, engine: &EngineInterface, call: &EvaluatedCall, input: &Value) -> Result<Value, LabeledError> {
         let name = call.get_flag::<String>("name")?.unwrap_or_else(|| "main".into());
+        let ignore_whitespace = call.has_flag("ignore-whitespace")?;
         // the data lives here: never idle-stop this process
         engine.set_gc_disabled(true)?;
         if let Ok(list) = input.as_list() {
@@ -297,11 +299,14 @@ impl SimplePluginCommand for Open {
             let prev = p.store.get(&name).map(|l| l.doc).filter(|d| d.mode == "sources");
             let load = p.store.begin(&name, "sources");
             let (files, reused) =
-                sources::diff_files(&inputs, context, prev.as_ref().map(|d| d.files.as_slice())).map_err(LabeledError::new)?;
+                sources::diff_files(&inputs, context, ignore_whitespace, prev.as_ref().map(|d| d.files.as_slice())).map_err(LabeledError::new)?;
             let mut doc = Doc::new(name.clone(), 0, "sources", files);
             doc.reused = reused;
             p.store.publish(load, doc, true);
             return Ok(p.handle(&name, call.head));
+        }
+        if ignore_whitespace {
+            return Err(LabeledError::new("--ignore-whitespace needs the two sides of each file; a patch is already diffed"));
         }
         let text = match call.opt::<String>(0)? {
             Some(path) => read_text(&path)?,
@@ -614,7 +619,7 @@ impl SimplePluginCommand for Hunks {
                 _ => return Err(LabeledError::new("give old and new texts, a record {old, new}, a diff's text or a handle")),
             },
         };
-        let f = sources::diff_file(&FileInput { path: String::new(), old_path: None, old, new, binary: false }, context)
+        let f = sources::diff_file(&FileInput { path: String::new(), old_path: None, old, new, binary: false }, context, false)
             .map_err(LabeledError::new)?;
         Ok(hunks::to_value(&hunks::hunks(&f, deadline()), s))
     }
