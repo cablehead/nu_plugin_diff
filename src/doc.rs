@@ -97,6 +97,8 @@ pub struct FileDiff {
     pub dels: u32,
     /// content key: a file with the same key in the previous snapshot is reused
     pub key: u64,
+    /// lines that differ only in whitespace were diffed as the same line
+    pub ignore_whitespace: bool,
     /// the replaced lines, found the first time a window asks
     pub paired: OnceLock<Vec<Pair>>,
 }
